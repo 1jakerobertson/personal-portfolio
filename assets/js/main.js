@@ -32,71 +32,131 @@ document.addEventListener('DOMContentLoaded', () => {
     const canvas = document.getElementById('bg-canvas');
     if (canvas) {
         const ctx = canvas.getContext('2d');
+        let w, h, loopId;
+        let particles = [];
 
-        let width, height;
+        const options = {
+            particleColor: 'rgba(255,255,255)',
+            lineColor: 'rgba(0,181,255)',
+            particleAmount: 40,
+            defaultRadius: 2,
+            variantRadius: 2,
+            defaultSpeed: 1,
+            variantSpeed: 1,
+            linkRadius: 300,
+        };
 
-        function resize() {
-            width = canvas.width = window.innerWidth;
-            height = canvas.height = window.innerHeight;
-        }
+        const baseW = 2800;
+        const baseH = 1200;
+        const basePerimeter = baseW + baseH;
 
-        window.addEventListener('resize', resize);
-        resize();
+        const rgb = options.lineColor.match(/\d+/g);
 
-        const particles = [];
-        // Adjust particle count depending on screen width for performance
-        const particleCount = window.innerWidth > 768 ? 80 : 40;
+        const resizeReset = () => {
+            w = canvas.width = window.innerWidth;
+            h = canvas.height = window.innerHeight;
+        };
 
-        for (let i = 0; i < particleCount; i++) {
-            particles.push({
-                x: Math.random() * width,
-                y: Math.random() * height,
-                vx: (Math.random() - 0.5) * 0.8,
-                vy: (Math.random() - 0.5) * 0.8,
-                radius: Math.random() * 2 + 1
-            });
-        }
-
-        function draw() {
-            ctx.clearRect(0, 0, width, height);
-
-            ctx.fillStyle = 'rgba(0, 240, 255, 0.6)';
-            ctx.strokeStyle = 'rgba(0, 119, 255, 0.15)';
-            ctx.lineWidth = 1;
-
-            for (let i = 0; i < particleCount; i++) {
-                const p = particles[i];
-
-                p.x += p.vx;
-                p.y += p.vy;
-
-                if (p.x < 0 || p.x > width) p.vx *= -1;
-                if (p.y < 0 || p.y > height) p.vy *= -1;
-
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-                ctx.fill();
-
-                for (let j = i + 1; j < particleCount; j++) {
-                    const p2 = particles[j];
-                    const dx = p.x - p2.x;
-                    const dy = p.y - p2.y;
-                    const dist = Math.sqrt(dx * dx + dy * dy);
-
-                    if (dist < 150) {
-                        ctx.beginPath();
-                        ctx.globalAlpha = 1 - (dist / 150); // Fade out line based on distance
-                        ctx.moveTo(p.x, p.y);
-                        ctx.lineTo(p2.x, p2.y);
-                        ctx.stroke();
-                        ctx.globalAlpha = 1; // Reset alpha
-                    }
-                }
+        class Particle {
+            constructor() {
+                this.x = Math.random() * w;
+                this.y = Math.random() * h;
+                this.color = options.particleColor;
+                this.radius = options.defaultRadius + Math.random() * options.variantRadius;
+                this.speed = options.defaultSpeed + Math.random() * options.variantSpeed;
+                this.directionAngle = Math.floor(Math.random() * 360);
+                this.vector = {
+                    x: Math.cos(this.directionAngle) * this.speed,
+                    y: Math.sin(this.directionAngle) * this.speed,
+                };
             }
 
-            requestAnimationFrame(draw);
+            update() {
+                this.border();
+                this.x += this.vector.x;
+                this.y += this.vector.y;
+            }
+
+            border() {
+                if (this.x >= w || this.x <= 0) this.vector.x *= -1;
+                if (this.y >= h || this.y <= 0) this.vector.y *= -1;
+                if (this.x >= w) this.x = w;
+                if (this.y >= h) this.y = h;
+                if (this.x < 0) this.x = 0;
+                if (this.y < 0) this.y = 0;
+            }
+
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+            }
         }
 
-        draw();
+        const initializeParticles = () => {
+            const screenPerimeter = w + h;
+            const scale = screenPerimeter / basePerimeter;
+
+            options.particleAmount = (w + h) / 50;
+            options.defaultSpeed = Math.sqrt(scale);
+            options.variantSpeed = Math.sqrt(scale);
+
+            options.linkRadius = w / 10 + h / 5;
+            particles = [];
+            for (let i = 0; i < options.particleAmount; i++) {
+                particles.push(new Particle());
+            }
+        };
+
+        const checkDistance = (x1, y1, x2, y2) =>
+            Math.sqrt(Math.pow(x2 - x1, 2) + Math.pow(y2 - y1, 2));
+
+        const linkPoints = (point, hubs) => {
+            hubs.forEach((hub) => {
+                const distance = checkDistance(point.x, point.y, hub.x, hub.y);
+                const opacity = 1 - distance / options.linkRadius;
+                if (opacity > 0) {
+                    ctx.lineWidth = 0.5;
+                    ctx.strokeStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${opacity})`;
+                    ctx.beginPath();
+                    ctx.moveTo(point.x, point.y);
+                    ctx.lineTo(hub.x, hub.y);
+                    ctx.stroke();
+                }
+            });
+        };
+
+        const drawParticles = () => {
+            particles.forEach((p) => {
+                p.update();
+                p.draw();
+            });
+        };
+
+        const drawLines = () => {
+            particles.forEach((p) => linkPoints(p, particles));
+        };
+
+        const drawScene = () => {
+            drawLines();
+            drawParticles();
+        };
+
+        const loop = () => {
+            ctx.clearRect(0, 0, w, h);
+            drawScene();
+            loopId = requestAnimationFrame(loop);
+        };
+
+        const startAnimation = () => {
+            loopId = requestAnimationFrame(loop);
+        };
+
+        // Init
+        resizeReset();
+        initializeParticles();
+        startAnimation();
+        window.addEventListener('resize', resizeReset);
     }
 });
